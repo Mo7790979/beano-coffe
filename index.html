@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>بطاقة الولاء الرقمية</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&display=swap');
+        body { font-family: 'Cairo', sans-serif; background: #fdfcfb; color: #444; }
+        .stamp-card { background: white; border-radius: 2.5rem; padding: 2rem; box-shadow: 0 10px 30px rgba(0,0,0,0.05); border: 1px solid #f1f1f1; }
+        .hidden { display: none !important; }
+        .coffee-stamp { transition: all 0.3s ease; }
+        #qrcode img { margin: 0 auto; border: 8px solid white; border-radius: 1rem; }
+    </style>
+</head>
+<body class="max-w-md mx-auto p-6 flex flex-col min-h-screen justify-center">
+
+    <div id="register-screen" class="stamp-card text-center animate-in fade-in duration-500">
+        <div class="mb-6"><i class="fas fa-coffee text-5xl text-stone-800"></i></div>
+        <h2 class="text-2xl font-black mb-2 text-stone-800">أهلاً بك في نادينا</h2>
+        <p class="text-gray-400 text-sm mb-8 font-bold">سجل للحصول على بطاقة الأكواب الخاصة بك</p>
+        
+        <input type="text" id="reg-name" class="w-full p-4 bg-gray-50 rounded-2xl mb-6 border outline-none text-center" placeholder="اسمك الكامل">
+        
+        <button onclick="registerUser()" class="w-full bg-stone-800 text-white py-4 rounded-2xl font-bold text-lg active:scale-95 transition-all">الحصول على البطاقة</button>
+    </div>
+
+    <div id="card-ui" class="hidden animate-in zoom-in duration-500">
+        <div class="stamp-card relative overflow-hidden">
+            <div class="flex justify-between items-start mb-10">
+                <img id="ui-logo" src="https://via.placeholder.com/60?text=LOGO" class="w-14 h-14 object-contain">
+                <span id="ui-brand-name" class="text-[10px] font-black tracking-widest text-emerald-700 uppercase">اسم المقهى</span>
+            </div>
+
+            <div id="cups-grid" class="grid grid-cols-3 gap-y-8 gap-x-4 mb-12 justify-items-center"></div>
+
+            <div class="flex justify-between text-[9px] text-gray-400 font-black px-2 mb-1 uppercase">
+                <span id="ui-welcome-msg">مرحباً</span>
+                <span>متبقي لهديتك</span>
+            </div>
+            
+            <div class="flex justify-between items-end px-2 mb-10">
+                <h1 id="ui-user-name" class="text-3xl font-black text-emerald-900 leading-tight">...</h1>
+                <h2 id="ui-remaining" class="text-5xl font-bold text-stone-200">0</h2>
+            </div>
+
+            <div class="flex flex-col items-center">
+                <div id="qrcode" class="mb-4"></div>
+                <p id="ui-user-phone" class="font-mono text-[10px] text-stone-300 tracking-[0.3em]"></p>
+            </div>
+        </div>
+        <p class="text-center mt-6 text-[10px] text-gray-400 font-bold uppercase tracking-widest italic">استمتع بقهوتك.. نراك مجدداً</p>
+    </div>
+
+    <script src="https://www.gstatic.com/firebasejs/9.1.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.1.1/firebase-firestore-compat.js"></script>
+
+    <script>
+        const firebaseConfig = { 
+            apiKey: "AIzaSyCCBwr2b_9In1_gpqxkT3qKJ9ua-D80ZuE", 
+            authDomain: "mywarehouseapp-e0132.firebaseapp.com", 
+            projectId: "mywarehouseapp-e0132", 
+            storageBucket: "mywarehouseapp-e0132.firebasestorage.app", 
+            messagingSenderId: "720074658896", 
+            appId: "1:720074658896:web:09d084916b9dbc28556d55" 
+        };
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.firestore();
+
+        // تم تغيير المفتاح ليعتمد على معرف فريد بدلاً من الجوال
+        let currentID = localStorage.getItem('userUniqueID');
+        let brandingData = { maxCups: 6 };
+
+        async function loadBranding() {
+            const doc = await db.collection("admin_settings").doc("branding").get();
+            if(doc.exists) {
+                brandingData = doc.data();
+                document.getElementById('ui-logo').src = brandingData.logo || "";
+                document.getElementById('ui-brand-name').innerText = brandingData.brandName || "";
+                document.getElementById('ui-welcome-msg').innerText = brandingData.welcomeMsg || "مرحباً";
+            }
+        }
+
+        if(currentID) { showCard(currentID); }
+
+        async function registerUser() {
+            const name = document.getElementById('reg-name').value;
+            if(!name) return alert("يرجى إدخال الاسم");
+            
+            // إنشاء معرف فريد تلقائي (اسم المستخدم + وقت الحالي)
+            const uniqueID = name.replace(/\s/g, '') + Math.floor(Math.random() * 10000);
+            
+            try {
+                await db.collection("EliteLoyalty").doc(uniqueID).set({
+                    name: name, points: 0,
+                    createdAt: firebase.firestore.FieldValue.serverTimestamp()
+                });
+                localStorage.setItem('userUniqueID', uniqueID);
+                showCard(uniqueID);
+            } catch(e) { alert("خطأ في الاتصال"); }
+        }
+
+        function showCard(id) {
+            document.getElementById('register-screen').classList.add('hidden');
+            document.getElementById('card-ui').classList.remove('hidden');
+            loadBranding();
+            db.collection("EliteLoyalty").doc(id).onSnapshot(doc => {
+                if(doc.exists) {
+                    const u = doc.data();
+                    document.getElementById('ui-user-name').innerText = u.name;
+                    // تم إخفاء الرقم أو عرض المعرف بدلاً منه
+                    document.getElementById('ui-user-phone').innerText = "ID: " + id;
+                    renderCups(u.points || 0);
+                    generateQR(id);
+                }
+            });
+        }
+
+        function renderCups(userPoints) {
+            const grid = document.getElementById('cups-grid');
+            const max = brandingData.maxCups || 6;
+            grid.innerHTML = "";
+            for (let i = 1; i <= max; i++) {
+                const isFilled = i <= userPoints;
+                grid.innerHTML += `
+                    <div class="coffee-stamp flex flex-col items-center">
+                        <i class="fas fa-coffee text-3xl ${isFilled ? 'text-stone-800' : 'text-stone-100'}"></i>
+                    </div>
+                `;
+            }
+            document.getElementById('ui-remaining').innerText = max - userPoints;
+        }
+
+        function generateQR(text) {
+            document.getElementById("qrcode").innerHTML = "";
+            new QRCode(document.getElementById("qrcode"), {
+                text: text, width: 140, height: 140,
+                colorDark : "#1c1917", colorLight : "#ffffff",
+                correctLevel : QRCode.CorrectLevel.H
+            });
+        }
+    </script>
+</body>
+</html>

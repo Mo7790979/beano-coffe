@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Developer Control - الإدارة العليا</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&display=swap');
+        body { font-family: 'Cairo', sans-serif; background: #0f172a; color: #f8fafc; }
+        .dev-card { background: #1e293b; border-radius: 1.5rem; padding: 1.5rem; border: 1px solid #334155; margin-bottom: 1rem; }
+        .hidden { display: none !important; }
+        input { background: #0f172a; border: 1px solid #334155; color: white; outline: none; transition: 0.2s; width: 100%; }
+        input:focus { border-color: #38bdf8; background: #1e293b; }
+        .section-title { font-size: 10px; color: #94a3b8; font-weight: 800; text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 1rem; display: block; }
+    </style>
+</head>
+<body class="max-w-md mx-auto p-6 min-h-screen flex flex-col justify-center">
+
+    <div id="dev-login" class="dev-card text-center shadow-2xl">
+        <div class="w-16 h-16 bg-blue-500/10 rounded-full flex items-center justify-center mx-auto mb-6">
+            <i class="fas fa-terminal text-2xl text-blue-400"></i>
+        </div>
+        <h2 class="text-xl font-black mb-6 italic text-blue-400">Developer Auth</h2>
+        <input type="password" id="dev-pass-input" class="p-4 rounded-2xl mb-4 text-center" placeholder="رمز الدخول للمطور">
+        <button onclick="checkDevPass()" class="w-full bg-blue-600 hover:bg-blue-500 text-white py-4 rounded-2xl font-bold transition-all shadow-lg shadow-blue-900/20">فتح النظام</button>
+    </div>
+
+    <div id="dev-panel" class="hidden animate-in fade-in duration-500">
+        
+        <div class="dev-card">
+            <span class="section-title">صلاحية النظام وبيانات الدفع</span>
+            <div id="status-badge" class="p-3 rounded-xl bg-slate-900/50 text-center font-mono text-xs border border-slate-700 mb-4 uppercase text-emerald-400">
+                جاري جلب البيانات...
+            </div>
+            
+            <div class="space-y-4">
+                <div>
+                    <label class="text-[10px] text-slate-500 mb-1 block mr-1">تحديد تاريخ انتهاء الاشتراك</label>
+                    <input type="date" id="new-expiry-date" class="p-3 rounded-xl text-sm">
+                </div>
+                
+                <div>
+                    <label class="text-[10px] text-slate-500 mb-1 block mr-1">رابط صورة الحساب البنكي (QR أو IBAN)</label>
+                    <input type="text" id="bank-img-url" class="p-3 rounded-xl text-sm" placeholder="https://example.com/image.jpg">
+                    <p class="text-[9px] text-slate-500 mt-1 mr-1 italic">انسخ رابط الصورة المباشر وضعه هنا.</p>
+                </div>
+
+                <button onclick="updateDevSettings()" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white py-4 rounded-2xl font-black text-sm transition-all shadow-lg shadow-emerald-900/20">
+                    حفظ وتحديث الإعدادات
+                </button>
+            </div>
+        </div>
+
+        <div class="dev-card">
+            <span class="section-title">تغيير رمز دخول المدير</span>
+            <div class="flex gap-2">
+                <input type="text" id="new-admin-pass" class="p-3 rounded-xl text-sm" placeholder="الرمز السري الجديد">
+                <button onclick="changePass()" class="bg-slate-700 px-6 rounded-xl text-xs font-bold hover:bg-blue-600 transition-all">تحديث</button>
+            </div>
+        </div>
+
+        <div class="mt-4">
+            <button onclick="lockSystem()" class="w-full bg-red-600/10 text-red-500 hover:bg-red-600 hover:text-white py-3 rounded-xl text-[10px] font-bold uppercase tracking-widest transition-all">
+                قفل النظام فوراً (Suspended)
+            </button>
+        </div>
+    </div>
+
+    <script src="https://www.gstatic.com/firebasejs/9.1.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.1.1/firebase-firestore-compat.js"></script>
+
+    <script>
+        const firebaseConfig = { 
+            apiKey: "AIzaSyCCBwr2b_9In1_gpqxkT3qKJ9ua-D80ZuE", 
+            authDomain: "mywarehouseapp-e0132.firebaseapp.com", 
+            projectId: "mywarehouseapp-e0132", 
+            storageBucket: "mywarehouseapp-e0132.firebasestorage.app", 
+            messagingSenderId: "720074658896", 
+            appId: "1:720074658896:web:09d084916b9dbc28556d55" 
+        };
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.firestore();
+
+        // الرمز الافتراضي للدخول هو DEV99
+        let masterPass = "DEV99";
+
+        async function checkDevPass() {
+            const input = document.getElementById('dev-pass-input').value;
+            // محاولة جلب رمز المطور من القاعدة إذا وجد، وإلا نستخدم الافتراضي
+            const doc = await db.collection("admin_settings").doc("config").get();
+            if(doc.exists && doc.data().devPassword) masterPass = doc.data().devPassword;
+
+            if(input === masterPass) {
+                document.getElementById('dev-login').classList.add('hidden');
+                document.getElementById('dev-panel').classList.remove('hidden');
+                loadCurrentStatus();
+            } else {
+                alert("رمز المطور غير صحيح");
+            }
+        }
+
+        async function loadCurrentStatus() {
+            const doc = await db.collection("admin_settings").doc("config").get();
+            if(doc.exists) {
+                const data = doc.data();
+                if(data.expiryDate) {
+                    const date = data.expiryDate.toDate();
+                    document.getElementById('status-badge').innerText = "الحالة: نشط حتى " + date.toLocaleDateString('ar-EG');
+                    document.getElementById('new-expiry-date').valueAsDate = date;
+                }
+                document.getElementById('bank-img-url').value = data.bankImage || "";
+            }
+        }
+
+        async function updateDevSettings() {
+            const dateVal = document.getElementById('new-expiry-date').value;
+            const imgUrl = document.getElementById('bank-img-url').value;
+
+            if(!dateVal) return alert("يرجى تحديد تاريخ الانتهاء");
+
+            try {
+                await db.collection("admin_settings").doc("config").set({
+                    expiryDate: firebase.firestore.Timestamp.fromDate(new Date(dateVal)),
+                    bankImage: imgUrl
+                }, { merge: true });
+                
+                alert("تم الحفظ بنجاح! سيتم تحديث صفحة المدير تلقائياً.");
+                loadCurrentStatus();
+            } catch(e) {
+                alert("حدث خطأ أثناء الحفظ");
+            }
+        }
+
+        async function changePass() {
+            const newPass = document.getElementById('new-admin-pass').value;
+            if(!newPass) return alert("أدخل الرمز الجديد");
+
+            await db.collection("admin_settings").doc("config").set({
+                adminPassword: newPass
+            }, { merge: true });
+            
+            alert("تم تغيير رمز دخول المدير بنجاح.");
+            document.getElementById('new-admin-pass').value = "";
+        }
+
+        async function lockSystem() {
+            if(confirm("هل أنت متأكد من قفل النظام؟ سيتم منع المدير من ختم أي أكواب فوراً.")) {
+                await db.collection("admin_settings").doc("config").set({
+                    expiryDate: firebase.firestore.Timestamp.fromDate(new Date('2000-01-01'))
+                }, { merge: true });
+                loadCurrentStatus();
+                alert("تم إيقاف الخدمة عن العميل.");
+            }
+        }
+    </script>
+</body>
+</html>

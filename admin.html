@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>لوحة التحكم - إدارة القهوة</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/html5-qrcode"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&display=swap');
+        body { font-family: 'Cairo', sans-serif; background: #fdfcfb; color: #444; }
+        .admin-card { background: white; border-radius: 1.5rem; padding: 1.5rem; box-shadow: 0 4px 20px rgba(0,0,0,0.03); border: 1px solid #f1f1f1; margin-bottom: 1.2rem; }
+        .hidden { display: none !important; }
+        .active-tab { background: #1c1917 !important; color: white !important; }
+        .expiry-banner { background: #111827; border-radius: 1.25rem; padding: 1.5rem; margin-bottom: 1.5rem; border: 1px solid #374151; }
+    </style>
+</head>
+<body class="max-w-2xl mx-auto pb-24 px-4">
+
+    <div id="login-screen" class="p-10 text-center mt-20 bg-white rounded-[2.5rem] shadow-xl border">
+        <i class="fas fa-user-lock text-5xl text-stone-200 mb-6"></i>
+        <h2 class="text-xl font-bold mb-6">تسجيل الدخول للإدارة</h2>
+        <input type="password" id="admin-pass-input" class="w-full p-4 bg-gray-50 rounded-2xl mb-4 text-center border outline-none" placeholder="الرمز السري">
+        <button onclick="checkPass()" class="w-full bg-stone-800 text-white py-4 rounded-2xl font-bold">دخول</button>
+    </div>
+
+    <div id="main-admin" class="hidden mt-6 animate-in fade-in">
+        
+        <div class="flex gap-2 mb-4 overflow-x-auto">
+            <button onclick="showSection('scan')" id="tab-scan" class="tab-btn active-tab bg-white border px-4 py-3 rounded-xl font-bold text-[11px] flex-1">شحن الأكواب</button>
+            <button onclick="showSection('billing')" id="tab-billing" class="tab-btn bg-white border px-4 py-3 rounded-xl font-bold text-[11px] flex-1 text-emerald-600 italic">الاشتراك والدفع</button>
+            <button onclick="showSection('branding')" id="tab-branding" class="tab-btn bg-white border px-4 py-3 rounded-xl font-bold text-[11px] flex-1">تعديل الهوية</button>
+            <button onclick="showSection('users')" id="tab-users" class="tab-btn bg-white border px-4 py-3 rounded-xl font-bold text-[11px] flex-1">العملاء</button>
+        </div>
+
+        <div id="section-billing" class="section-content hidden">
+            <div class="expiry-banner text-center">
+                <p class="text-[10px] text-slate-500 font-bold uppercase tracking-widest mb-1">الوقت المتبقي لانتهاء الخدمة</p>
+                <div id="subscription-timer" class="text-2xl font-mono font-black text-emerald-400 mb-4">--:--:--</div>
+                
+                <div class="bg-white/5 p-4 rounded-xl border border-white/5">
+                    <p class="text-[11px] text-slate-300 mb-3 font-bold underline">بيانات تجديد الاشتراك</p>
+                    <img id="ui-bank-img" src="" alt="بيانات البنك" class="w-full rounded-lg shadow-lg mb-3 border-2 border-dashed border-slate-600 min-h-[100px] bg-slate-800">
+                    <p class="text-[10px] text-slate-400 italic">يرجى تحويل مبلغ الاشتراك وإرسال الإيصال للمطور لضمان عدم توقف الخدمة.</p>
+                </div>
+            </div>
+        </div>
+
+        <div id="section-scan" class="section-content">
+            <div class="admin-card bg-stone-900 text-white">
+                <div id="reader" class="overflow-hidden rounded-2xl bg-black mb-4 aspect-square"></div>
+                <div class="flex gap-2 mb-6">
+                    <button onclick="startScanner()" class="flex-1 bg-emerald-600 py-3 rounded-xl font-bold">فتح الكاميرا</button>
+                    <button onclick="stopScanner()" class="bg-stone-800 px-4 rounded-xl text-xs">إيقاف</button>
+                </div>
+
+                <div id="selected-user-info" class="p-4 bg-white/10 rounded-2xl hidden border border-white/5">
+                    <div class="text-center mb-4">
+                        <h2 id="cur-name" class="font-black text-xl text-emerald-400"></h2>
+                        <p id="cur-phone" class="text-xs text-stone-400 font-mono"></p>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <button onclick="updateCups(1)" class="bg-emerald-500 py-4 rounded-xl font-black">+1 ختم كوب</button>
+                        <button onclick="updateCups(-1)" class="bg-red-500/20 py-4 rounded-xl font-bold text-xs">-1 خصم</button>
+                    </div>
+                    <button onclick="resetUserPoints()" class="w-full mt-2 bg-yellow-600/10 text-yellow-500 py-3 rounded-xl text-xs font-bold uppercase tracking-widest">تصفير (استلام الهدية)</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="section-branding" class="section-content hidden">
+            <div class="admin-card">
+                <h3 class="text-xs font-black mb-4 uppercase text-stone-400">تخصيص الواجهة للزبائن</h3>
+                <div class="space-y-3">
+                    <input type="text" id="set-brand-name" class="w-full p-4 rounded-xl bg-gray-50 border text-sm" placeholder="اسم المقهى">
+                    <input type="text" id="set-logo-url" class="w-full p-4 rounded-xl bg-gray-50 border text-sm" placeholder="رابط الشعار">
+                    <input type="text" id="set-welcome-msg" class="w-full p-4 rounded-xl bg-gray-50 border text-sm" placeholder="رسالة الترحيب">
+                    <input type="number" id="set-max-cups" class="w-full p-4 rounded-xl bg-gray-50 border text-sm" placeholder="عدد الأكواب الكلي">
+                    <button onclick="saveBranding()" class="w-full bg-stone-800 text-white py-4 rounded-xl font-bold shadow-lg">حفظ التغييرات</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="section-users" class="section-content hidden">
+            <div class="admin-card">
+                <div id="users-list-full" class="space-y-2 max-h-96 overflow-y-auto"></div>
+            </div>
+        </div>
+
+    </div>
+
+    <script src="https://www.gstatic.com/firebasejs/9.1.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.1.1/firebase-firestore-compat.js"></script>
+
+    <script>
+        const firebaseConfig = { 
+            apiKey: "AIzaSyCCBwr2b_9In1_gpqxkT3qKJ9ua-D80ZuE", 
+            authDomain: "mywarehouseapp-e0132.firebaseapp.com", 
+            projectId: "mywarehouseapp-e0132", 
+            storageBucket: "mywarehouseapp-e0132.firebasestorage.app", 
+            messagingSenderId: "720074658896", 
+            appId: "1:720074658896:web:09d084916b9dbc28556d55" 
+        };
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.firestore();
+
+        let scanner = null;
+        let activeUserPhone = "";
+
+        async function checkPass() {
+            const input = document.getElementById('admin-pass-input').value;
+            const doc = await db.collection("admin_settings").doc("config").get();
+            const correctPass = doc.exists ? doc.data().adminPassword : "123";
+            
+            if(input === correctPass) {
+                document.getElementById('login-screen').classList.add('hidden');
+                document.getElementById('main-admin').classList.remove('hidden');
+                initAdmin();
+            } else { alert("الرمز السري خطأ"); }
+        }
+
+        function initAdmin() {
+            loadSettings();
+            startLiveUpdates();
+            startSubscriptionTimer();
+        }
+
+        function startSubscriptionTimer() {
+            const timerEl = document.getElementById('subscription-timer');
+            const bankImgEl = document.getElementById('ui-bank-img');
+
+            db.collection("admin_settings").doc("config").onSnapshot(doc => {
+                if(doc.exists) {
+                    const data = doc.data();
+
+                    // تحديث صورة البنك من الإدارة العليا
+                    if(data.bankImage) {
+                        bankImgEl.src = data.bankImage;
+                    }
+
+                    // تحديث الوقت المتبقي
+                    if(data.expiryDate) {
+                        const expiry = data.expiryDate.toDate();
+                        const interval = setInterval(() => {
+                            const now = new Date().getTime();
+                            const distance = expiry - now;
+                            if (distance < 0) {
+                                clearInterval(interval);
+                                timerEl.innerText = "الاشتراك منتهي - يرجى السداد";
+                                timerEl.className = "text-red-500 text-sm font-bold animate-pulse";
+                                return;
+                            }
+                            const days = Math.floor(distance / (1000 * 60 * 60 * 24));
+                            const hours = Math.floor((distance % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+                            const minutes = Math.floor((distance % (1000 * 60 * 60)) / (1000 * 60));
+                            const seconds = Math.floor((distance % (1000 * 60)) / 1000);
+                            timerEl.innerText = `${days} يوم و ${hours}:${minutes}:${seconds}`;
+                            
+                            if(days < 3) timerEl.classList.add('text-yellow-500');
+                        }, 1000);
+                    }
+                }
+            });
+        }
+
+        function showSection(id) {
+            document.querySelectorAll('.section-content').forEach(s => s.classList.add('hidden'));
+            document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active-tab'));
+            document.getElementById('section-'+id).classList.remove('hidden');
+            document.getElementById('tab-'+id).classList.add('active-tab');
+            if(id !== 'scan') stopScanner();
+        }
+
+        async function loadSettings() {
+            const doc = await db.collection("admin_settings").doc("branding").get();
+            if(doc.exists) {
+                const data = doc.data();
+                document.getElementById('set-brand-name').value = data.brandName || "";
+                document.getElementById('set-logo-url').value = data.logo || "";
+                document.getElementById('set-welcome-msg').value = data.welcomeMsg || "";
+                document.getElementById('set-max-cups').value = data.maxCups || 6;
+            }
+        }
+
+        async function saveBranding() {
+            const data = {
+                brandName: document.getElementById('set-brand-name').value,
+                logo: document.getElementById('set-logo-url').value,
+                welcomeMsg: document.getElementById('set-welcome-msg').value,
+                maxCups: parseInt(document.getElementById('set-max-cups').value) || 6
+            };
+            await db.collection("admin_settings").doc("branding").set(data, {merge: true});
+            alert("تم التحديث");
+        }
+
+        function startLiveUpdates() {
+            db.collection("EliteLoyalty").onSnapshot(snap => {
+                const list = document.getElementById('users-list-full');
+                list.innerHTML = "";
+                snap.forEach(doc => {
+                    const u = doc.data();
+                    list.innerHTML += `<div class="flex justify-between items-center bg-gray-50 p-3 rounded-xl border mb-2">
+                        <div onclick="selectUserManually('${doc.id}')" class="cursor-pointer">
+                            <p class="text-xs font-black text-stone-800">${u.name}</p>
+                            <p class="text-[10px] text-stone-400 font-mono">${doc.id}</p>
+                        </div>
+                        <span class="bg-emerald-100 text-emerald-700 px-3 py-1 rounded-lg text-xs font-bold">${u.points || 0} كوب</span>
+                    </div>`;
+                });
+            });
+        }
+
+        function startScanner() {
+            scanner = new Html5Qrcode("reader");
+            scanner.start({ facingMode: "environment" }, { fps: 10, qrbox: 250 }, (text) => {
+                selectUserManually(text);
+                stopScanner();
+            }).catch(() => alert("تأكد من تفعيل الكاميرا"));
+        }
+        function stopScanner() { if(scanner) scanner.stop(); }
+
+        function selectUserManually(phone) {
+            activeUserPhone = phone;
+            db.collection("EliteLoyalty").doc(phone).get().then(doc => {
+                if(doc.exists) {
+                    const u = doc.data();
+                    document.getElementById('selected-user-info').classList.remove('hidden');
+                    document.getElementById('cur-name').innerText = u.name;
+                    document.getElementById('cur-phone').innerText = phone;
+                } else { alert("غير مسجل"); }
+            });
+        }
+
+        async function updateCups(amt) {
+            if(!activeUserPhone) return;
+            try {
+                await db.collection("EliteLoyalty").doc(activeUserPhone).update({
+                    points: firebase.firestore.FieldValue.increment(amt)
+                });
+                selectUserManually(activeUserPhone);
+            } catch(e) { alert("توقف النظام! يرجى سداد الاشتراك."); }
+        }
+
+        async function resetUserPoints() {
+            if(confirm("هل استلم الزبون الهدية؟")) {
+                await db.collection("EliteLoyalty").doc(activeUserPhone).update({ points: 0 });
+                selectUserManually(activeUserPhone);
+            }
+        }
+    </script>
+</body>
+</html>
